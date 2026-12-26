@@ -36,6 +36,7 @@ input[type=checkbox]{display:inline-block;width:22px;min-height:22px;height:22px
 .chk{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--ink)}
 .msg{background:var(--redbg);color:var(--red);border-radius:10px;padding:12px;margin-top:12px}.msg:empty{display:none}
 .note{background:var(--bluebg);border-radius:10px;padding:12px;margin-top:12px;font-size:15px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.top h1{font-size:25px}.top button{flex:none;min-height:40px;padding:6px 12px;font-size:14px}
 .back{border:0;background:none;padding:0;color:var(--blue);min-height:40px}
 .file{position:relative;border:1px dashed #a9a398;border-radius:9px;padding:11px;text-align:center;color:var(--ink);font-size:15px;background:#fff}
 .file input{position:absolute;inset:0;opacity:0;margin:0;height:100%}
@@ -52,13 +53,16 @@ window.addEventListener('hashchange', function () { location.reload(); });
 /* 구글 로그인 정보를 보내지 않으므로, 휴대폰에 구글 계정이 여러 개여도 영향을 받지 않는다 */
 function send(fn, args, ok, no) {
   var over = false, end = function (f, v) { if (over) return; over = true; clearTimeout(tm); f(v); };
-  var lost = fn === 'apiLoad' ? '연결되지 않았어요. 인터넷을 확인하고 다시 불러와 주세요.' : fn === 'apiAddClaim' ? '연결이 끊겨 등록됐는지 확인하지 못했어요. 다시 눌러 주세요. 두 번 눌러도 한 건만 등록돼요.' : '연결이 끊겨 저장됐는지 확인하지 못했어요. 화면을 새로 열어 확인해 주세요.';
+  var lost = fn === 'apiLoad' || fn === 'apiShops' ? '연결되지 않았어요. 인터넷을 확인하고 다시 불러와 주세요.' : fn === 'apiAddClaim' ? '연결이 끊겨 등록됐는지 확인하지 못했어요. 다시 눌러 주세요. 두 번 눌러도 한 건만 등록돼요.' : '연결이 끊겨 저장됐는지 확인하지 못했어요. 화면을 새로 열어 확인해 주세요.';
   var tm = setTimeout(function () { end(no, new Error(lost)); }, 90000);
   fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
     .then(function (r) { return r.json(); })
     .then(function (j) { if (j && j.ok) end(ok, j.data); else end(no, new Error(j && j.msg || lost)); }, function () { end(no, new Error(lost)); });
 }
-var D, C = null, busy = false, app = document.getElementById('app');
+var D, C = null, busy = false, SEQ = 0, app = document.getElementById('app');
+/* 고른 지점은 이 휴대폰에 기억한다. 저장할 때는 기억한 값이 아니라 화면에 보이는 지점(D.shop)으로 보낸다 */
+var SHOP = ''; try { SHOP = localStorage.getItem('eft|shop') || ''; } catch (e) {}
+function me() { return { k: BOOT.k, s: D.shop }; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 function sd(s) { return s ? esc(s.slice(2).replace(/-/g, '.')) : ''; }
 function $(s, r) { return (r || document).querySelector(s); }
@@ -66,13 +70,38 @@ function $$(s, r) { return Array.prototype.slice.call((r || document).querySelec
 function call(fn, args, ok) {
   if (busy) return;
   if (photoBusy) return fail('사진을 준비하고 있어요. 잠시 뒤 다시 눌러 주세요.');
-  busy = true; app.inert = true;
+  busy = true; app.inert = true; SEQ++;
   var b = $('.main'), old = b && b.textContent; if (b) { b.disabled = true; b.textContent = '저장 중'; }
   var end = function () { busy = false; app.inert = false; if (b) { b.disabled = false; b.textContent = old; } };
   send(fn, args, function (r) { end(); ok(r); }, function (e) { end(); fail(e.message); });
 }
 function fail(m) { var x = $('#msg'); if (!x) { app.innerHTML = '<div class="msg" id="msg" role="alert"></div><button class="main" onclick="start()">다시 불러오기</button>'; x = $('#msg'); } x.textContent = m; x.scrollIntoView({ block: 'center' }); }
-function start(auto) { var editing = function () { return auto === 1 && (C || busy || $('#fx')); }; if (auto !== 1) { busy = false; app.inert = false; } send('apiLoad', [BOOT.k, BOOT.w], function (r) { if (editing()) return; D = r; home(); }, function (e) { if (auto === 1) return; app.innerHTML = ''; fail(e.message); }); }
+function start(auto) {
+  if (!SHOP) return pickShop();
+  var n = ++SEQ, editing = function () { return n !== SEQ || auto === 1 && (C || busy || $('#fx')); };
+  if (auto !== 1) { busy = false; app.inert = false; }
+  send('apiLoad', [{ k: BOOT.k, s: auto === 1 ? D.shop : SHOP }, BOOT.w], function (r) { if (editing()) return; D = r; home(); }, function (e) {
+    if (auto === 1 || n !== SEQ) return;
+    if (e.message.indexOf('지점을 다시') === 0) return pickShop();
+    app.innerHTML = ''; fail(e.message);
+  });
+}
+/* ---------- 지점 고르기 ---------- */
+function pickShop() {
+  var n = ++SEQ; SHOP = ''; D = null; C = null; busy = false; app.inert = false;
+  app.innerHTML = '<p class="sub">불러오는 중</p>';
+  send('apiShops', [BOOT.k, BOOT.p, BOOT.w], function (r) {
+    if (n !== SEQ) return;
+    show('<h1>' + (BOOT.p === 'c' ? '클레임 등록' : '위생점검') + '</h1>' + (BOOT.p === 'c' ? '' : '<p class="sub">' + sd(r.week) + '~' + sd(r.end) + ' · 일요일 22:00 마감</p>') + '<h2>어느 지점인가요</h2>' +
+      r.shops.map(function (s, i) { return '<button class="row" data-shop="' + i + '"><span>' + esc(s.name) + '</span><b class="' + (s.state === '제출함' ? 'green' : 'red') + '">' + esc(s.state) + '</b></button>'; }).join('') +
+      '<p class="sub" style="margin-top:14px">한 번 고르면 이 휴대폰이 기억해요.</p>');
+    $$('[data-shop]').forEach(function (b) { b.onclick = function () {
+      SHOP = r.shops[b.dataset.shop].name; try { localStorage.setItem('eft|shop', SHOP); } catch (e) {}
+      app.innerHTML = '<p class="sub">불러오는 중</p>'; start();
+    }; });
+  }, function (e) { if (n !== SEQ) return; app.innerHTML = ''; fail(e.message); });
+}
+function head(sub) { return '<div class="top"><h1>' + esc(D.shop) + '점</h1><button type="button" id="chg">지점 바꾸기</button></div><p class="sub">' + sub + '</p>'; }
 function show(h) { app.innerHTML = h + '<div class="msg" id="msg" role="alert"></div>'; window.scrollTo(0, 0); }
 function home() { BOOT.p === 'c' ? claimHome() : checkHome(); }
 function opts(a, v, first) { return (first ? '<option value="">' + first + '</option>' : '') + a.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
@@ -114,7 +143,7 @@ function openRow(r, i, kind) {
 function checkHome() {
   C = null;
   var done = places().filter(checkOf).length, all = places().length, open = D.openFinds.concat(D.finds.filter(function (r) { return !r['완료일']; }));
-  var h = '<h1>' + esc(D.shop) + ' 위생점검</h1><p class="sub">' + sd(D.week) + '~' + sd(D.end) + ' · 일요일 22:00 마감</p>';
+  var h = head('위생점검 · ' + sd(D.week) + '~' + sd(D.end) + ' · 일요일 22:00 마감');
   if (D.week < D.current) h += '<button class="row" id="cur"><span>이번 주 점검으로 이동</span><b>→</b></button>';
   if (D.submitted && D.stale && !D.closed) h += '<div class="msg">제출한 뒤 바뀐 내용이 있어요. 확인하고 다시 제출해 주세요.</div>';
   else if (D.submitted) h += '<div class="note">' + sd(D.submitted['제출 시각'].slice(0, 10)) + ' ' + esc(D.submitted['제출 시각'].slice(11, 16)) + '에 제출했어요.' + (D.closed ? '' : ' 마감 전에는 고칠 수 있어요.') + '</div>';
@@ -124,18 +153,18 @@ function checkHome() {
   if (open.length) h += '<h2>아직 조치하지 않은 지적 ' + open.length + '건</h2>' + open.map(function (r, i) { return openRow(r, i, 'f'); }).join('');
   if (!D.closed) {
     h += '<h2>이번 주 클레임</h2><div class="card"><p>등록된 클레임 <b>' + D.claimCount + '건</b></p><label class="chk"><input type="checkbox" id="cok"> ' + (D.claimCount ? D.claimCount + '건이 맞아요' : '이번 주 클레임이 없었어요') + '</label>' +
-      (D.claimLink ? '<p><a href="' + esc(D.claimLink) + '" target="_top">빠진 클레임 등록하기</a></p>' : '') + '</div>';
+      '<p><a href="#p=c&amp;k=' + encodeURIComponent(BOOT.k) + '">빠진 클레임 등록하기</a></p></div>';
     h += '<button class="main" id="sub">' + (D.submitted ? '다시 제출하기' : '이번 주 점검 제출하기') + '</button>';
   }
   show(h);
   $$('[data-c]').forEach(function (b) { b.onclick = function () { cornerForm(places()[b.dataset.c]); }; });
-  bindOpen(open, 'f');
+  bindOpen(open, 'f'); $('#chg').onclick = pickShop;
   if ($('#cur')) $('#cur').onclick = function () { BOOT.w = ''; start(); };
   if ($('#sub')) $('#sub').onclick = function () {
     var left = places().filter(function (c) { return !checkOf(c); });
     if (left.length) return fail('아직 점검하지 않은 곳: ' + left.join(', '));
     if (!$('#cok').checked) return fail('이번 주 클레임 수를 확인하고 체크해 주세요.');
-    call('apiSubmit', [BOOT.k, D.week, D.claimCount], function (r) { D = r; checkHome(); });
+    call('apiSubmit', [me(), D.week, D.claimCount], function (r) { D = r; checkHome(); });
   };
 }
 
@@ -173,7 +202,7 @@ function drawItem(o) {
 }
 function drawCorner(top) {
   var off = C.by === '영업 안 함', g = '', y = window.scrollY;
-  var h = '<button class="back" id="bk">← 코너 목록</button><h1>' + esc(C.corner) + '</h1>' +
+  var h = '<button class="back" id="bk">← ' + esc(D.shop) + '점 코너 목록</button><h1>' + esc(C.corner) + '</h1>' +
     '<label>점검한 곳</label><div class="seg" id="by">' + D.by.map(function (b) { return '<button type="button" aria-pressed="' + (b === C.by) + '" class="' + (b === C.by ? 'on' : '') + '">' + b + '</button>'; }).join('') + '</div>';
   if (!off) {
     h += '<label>점검일<input type="date" id="dt" value="' + esc(C.date) + '" min="' + D.week + '" max="' + (D.today < D.end ? D.today : D.end) + '"></label><p class="sub">어긋나거나 확인할 자료가 없으면 X, 그 설비나 공정이 없으면 해당 없음</p>';
@@ -215,7 +244,7 @@ function saveCorner() {
   }
   if (!off && !C.all) return fail('모든 항목을 확인한 뒤 체크해 주세요.');
   var c = C.corner;
-  call('apiSaveCorner', [BOOT.k, D.week, { corner: c, ver: C.ver, date: off ? '' : C.date, by: C.by, xs: xs, na: na }], function (r) { draft(c, null); D = r; checkHome(); });
+  call('apiSaveCorner', [me(), D.week, { corner: c, ver: C.ver, date: off ? '' : C.date, by: C.by, xs: xs, na: na }], function (r) { draft(c, null); D = r; checkHome(); });
 }
 
 /* ---------- 조치 완료 ---------- */
@@ -230,19 +259,19 @@ function fixForm(r, kind) {
   $('#sv').onclick = function () {
     var fx = $('#fx').value, dn = $('#dn').value;
     if (dn && !fx.trim()) return fail('조치 내용을 적어야 완료할 수 있어요.');
-    if (f) call('apiFinishFind', [BOOT.k, D.week, r.id, { ver: r['저장 시각'], fix: fx, done: dn }], function (x) { D = x; home(); });
-    else call('apiUpdateClaim', [BOOT.k, r.id, { ver: r['저장 시각'], fix: fx, due: $('#du').value, done: dn }], function (x) { D = x.data; home(); });
+    if (f) call('apiFinishFind', [me(), D.week, r.id, { ver: r['저장 시각'], fix: fx, done: dn }], function (x) { D = x; home(); });
+    else call('apiUpdateClaim', [me(), r.id, { ver: r['저장 시각'], fix: fx, due: $('#du').value, done: dn }], function (x) { D = x.data; home(); });
   };
 }
 
 /* ---------- 클레임 ---------- */
-var K;
+var K, KM = {}; // 적던 클레임은 지점마다 따로 기억한다
 function newClaim() { var a = '0123456789abcdefghijklmnopqrstuvwxyz', s = ''; for (var i = 0; i < 24; i++) s += a[Math.floor(Math.random() * 36)]; return { cid: s, corner: '', type: '', text: '', photo: '' }; }
 function keepClaim(v) { try { if (v === undefined) return JSON.parse(localStorage.getItem('cl|' + D.shop) || 'null'); if (v) localStorage.setItem('cl|' + D.shop, JSON.stringify({ cid: v.cid, corner: v.corner, type: v.type, text: v.text, photo: '' })); else localStorage.removeItem('cl|' + D.shop); } catch (e) { return null; } }
 function claimHome(note) {
-  K = K || keepClaim() || newClaim();
+  K = KM[D.shop] = KM[D.shop] || keepClaim() || newClaim();
   var seg = function (id, a, v) { return '<div class="seg" id="' + id + '">' + a.map(function (x) { return '<button type="button" aria-pressed="' + (x === v) + '" class="' + (x === v ? 'on' : '') + '">' + esc(x) + '</button>'; }).join('') + '</div>'; };
-  show('<h1>' + esc(D.shop) + ' 클레임 등록</h1>' + (note || '') +
+  show(head('클레임 등록') + (note || '') +
     '<label>어느 코너인가요</label>' + seg('kc', places(), K.corner) + '<label>어떤 클레임인가요</label>' + seg('kt', D.types, K.type) + '<div id="tip"></div>' +
     '<label>내용<textarea id="kx" maxlength="500" placeholder="예: 국물에서 비닐 조각 발견">' + esc(K.text) + '</textarea></label><p class="sub">고객 이름과 연락처, 직원 이름은 적지 마세요.</p>' + fileBox('k', K.photo) +
     '<button class="main" id="sv">등록하고 본사에 알리기</button>' +
@@ -251,13 +280,13 @@ function claimHome(note) {
   pick('kc', 'corner'); pick('kt', 'type'); tip();
   $('#kx').oninput = function () { K.text = this.value; keepClaim(K); };
   $('[data-photo]').onchange = function () { readPhoto(this, K); };
-  bindOpen(D.openClaims, 'c');
+  bindOpen(D.openClaims, 'c'); $('#chg').onclick = pickShop;
   $('#sv').onclick = function () {
     var m = !K.corner ? '코너를 골라 주세요.' : !K.type ? '유형을 골라 주세요.' : !K.text.trim() ? '내용을 적어 주세요.' : '';
     if (m) return fail(m);
-    call('apiAddClaim', [BOOT.k, K], function (r) { D = r.data; K = null; keepClaim(null);
+    call('apiAddClaim', [me(), K], function (r) { D = r.data; K = KM[D.shop] = null; keepClaim(null);
       var more = (r.photoFail ? ' 사진은 저장되지 않았으니 휴대폰에 보관해 주세요.' : '') + (r.differs ? ' 먼저 누른 내용으로 이미 등록돼 있어요. 바뀐 내용은 본사에 알려 주세요.' : '');
-      claimHome(r.sent ? '<div class="note" role="status">등록했고 본사에 알렸어요. 조치 내용은 아래에서 이어 적어 주세요.' + more + '</div>' : '<div class="msg" role="alert">등록은 됐지만 본사 알림이 가지 않았어요. 본사에 직접 연락해 주세요.' + more + '</div>'); });
+      claimHome(r.sent ? '<div class="note" role="status">' + esc(D.shop) + '점 클레임으로 등록했고 본사에 알렸어요. 조치 내용은 아래에서 이어 적어 주세요.' + more + '</div>' : '<div class="msg" role="alert">등록은 됐지만 본사 알림이 가지 않았어요. 본사에 직접 연락해 주세요.' + more + '</div>'); });
   };
 }
 function tip() {
