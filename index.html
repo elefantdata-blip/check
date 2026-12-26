@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<title>위생점검·클레임</title>
+<style>
+:root{--ink:#1d1d1b;--sub:#625e57;--line:#dcd8d0;--bg:#f6f4f0;--card:#fff;--red:#b92b2c;--redbg:#fbeceb;--blue:#185fa5;--bluebg:#e9f1f9;--green:#2f6b3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;line-height:1.35;margin:0}h2{font-size:17px;margin:28px 0 8px}
+p{margin:4px 0}.sub{color:var(--sub);font-size:14px}.red{color:var(--red)}.green{color:var(--green)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:46px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:9px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+.main{width:100%;background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700;margin-top:16px;min-height:52px}
+.main:disabled{opacity:.55}
+.row{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:#fff;margin-top:8px;padding:13px 14px;min-height:54px}
+.row b{flex:none;font-size:15px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}.seg button{flex:1 1 auto}
+.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.item{border-top:1px solid var(--line);padding:14px 0}.item:first-of-type{border-top:0}
+.item .seg{margin-top:9px}.item .seg button{flex:0 0 auto;min-width:76px}
+.item .bad.on{background:var(--red);border-color:var(--red)}
+.tag{display:inline-block;color:var(--red);font-size:13px;font-weight:700;margin-left:4px}
+.det{background:var(--redbg);border-radius:10px;padding:12px;margin-top:10px}
+label{display:block;font-size:14px;color:var(--sub);margin-top:12px}
+input,select,textarea{display:block;width:100%;min-height:46px;border:1px solid #bdb8ae;border-radius:9px;background:#fff;padding:9px 11px;margin-top:4px;color:var(--ink)}
+textarea{min-height:76px;resize:vertical}
+input[type=checkbox]{display:inline-block;width:22px;min-height:22px;height:22px;margin:0;flex:none}
+.chk{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--ink)}
+.msg{background:var(--redbg);color:var(--red);border-radius:10px;padding:12px;margin-top:12px}.msg:empty{display:none}
+.note{background:var(--bluebg);border-radius:10px;padding:12px;margin-top:12px;font-size:15px}
+.back{border:0;background:none;padding:0;color:var(--blue);min-height:40px}
+.file{position:relative;border:1px dashed #a9a398;border-radius:9px;padding:11px;text-align:center;color:var(--ink);font-size:15px;background:#fff}
+.file input{position:absolute;inset:0;opacity:0;margin:0;height:100%}
+</style>
+</head>
+<body>
+<main id="app"><p class="sub">불러오는 중</p></main>
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbyyHJ4KVuRy437G8WXC6DZddNT4l9TY9aCrSEY3XjcF5sNDpB_63I6P62hU8UuzK5UP/exec';
+/* 열쇠는 주소의 # 뒤에 있어, 화면을 올려 둔 곳으로는 전송되지 않는다 */
+var BOOT = (function () { var q = {}; location.hash.slice(1).split('&').forEach(function (x) { var i = x.indexOf('='); if (i > 0) q[x.slice(0, i)] = decodeURIComponent(x.slice(i + 1)); }); return { k: q.k || '', p: q.p === 'c' ? 'c' : 'h', w: q.w || '' }; })();
+document.title = BOOT.p === 'c' ? '클레임 등록' : '위생점검';
+window.addEventListener('hashchange', function () { location.reload(); });
+/* 구글 로그인 정보를 보내지 않으므로, 휴대폰에 구글 계정이 여러 개여도 영향을 받지 않는다 */
+function send(fn, args, ok, no) {
+  var over = false, end = function (f, v) { if (over) return; over = true; clearTimeout(tm); f(v); };
+  var lost = fn === 'apiLoad' ? '연결되지 않았어요. 인터넷을 확인하고 다시 불러와 주세요.' : fn === 'apiAddClaim' ? '연결이 끊겨 등록됐는지 확인하지 못했어요. 다시 눌러 주세요. 두 번 눌러도 한 건만 등록돼요.' : '연결이 끊겨 저장됐는지 확인하지 못했어요. 화면을 새로 열어 확인해 주세요.';
+  var tm = setTimeout(function () { end(no, new Error(lost)); }, 90000);
+  fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (j && j.ok) end(ok, j.data); else end(no, new Error(j && j.msg || lost)); }, function () { end(no, new Error(lost)); });
+}
+var D, C = null, busy = false, app = document.getElementById('app');
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+function sd(s) { return s ? esc(s.slice(2).replace(/-/g, '.')) : ''; }
+function $(s, r) { return (r || document).querySelector(s); }
+function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function call(fn, args, ok) {
+  if (busy) return;
+  if (photoBusy) return fail('사진을 준비하고 있어요. 잠시 뒤 다시 눌러 주세요.');
+  busy = true; app.inert = true;
+  var b = $('.main'), old = b && b.textContent; if (b) { b.disabled = true; b.textContent = '저장 중'; }
+  var end = function () { busy = false; app.inert = false; if (b) { b.disabled = false; b.textContent = old; } };
+  send(fn, args, function (r) { end(); ok(r); }, function (e) { end(); fail(e.message); });
+}
+function fail(m) { var x = $('#msg'); if (!x) { app.innerHTML = '<div class="msg" id="msg" role="alert"></div><button class="main" onclick="start()">다시 불러오기</button>'; x = $('#msg'); } x.textContent = m; x.scrollIntoView({ block: 'center' }); }
+function start(auto) { var editing = function () { return auto === 1 && (C || busy || $('#fx')); }; if (auto !== 1) { busy = false; app.inert = false; } send('apiLoad', [BOOT.k, BOOT.w], function (r) { if (editing()) return; D = r; home(); }, function (e) { if (auto === 1) return; app.innerHTML = ''; fail(e.message); }); }
+function show(h) { app.innerHTML = h + '<div class="msg" id="msg" role="alert"></div>'; window.scrollTo(0, 0); }
+function home() { BOOT.p === 'c' ? claimHome() : checkHome(); }
+function opts(a, v, first) { return (first ? '<option value="">' + first + '</option>' : '') + a.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
+function places() { return D.corners.concat('공용'); }
+
+/* 사진은 휴대폰에서 줄여서 보낸다 */
+function fileBox(id, has) { return '<label class="file"><span>' + (has ? '사진 있음 · 바꾸기' : '사진 추가 (선택)') + '</span><input type="file" accept="image/*" data-photo="' + id + '"></label>'; }
+var photoBusy = 0;
+function readPhoto(inp, o) {
+  var f = inp.files[0], span = inp.parentNode.querySelector('span'); if (!f) return;
+  var no = o._p = (o._p || 0) + 1, cb = function (d) { photoBusy--; if (o._p === no) o.photo = d; };
+  span.textContent = '사진 준비 중'; photoBusy++;
+  var img = new Image(), u = URL.createObjectURL(f);
+  img.onload = function () {
+    var s = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas'), d = '';
+    try {
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      d = c.toDataURL('image/jpeg', .75);
+    } catch (e) {}
+    cb(d); span.textContent = d ? '사진 있음 · 바꾸기' : '이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요';
+  };
+  img.onerror = function () { cb(''); span.textContent = '이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요'; };
+  img.src = u;
+}
+
+/* ---------- 위생점검 첫 화면 ---------- */
+function checkOf(c) { return D.checks.filter(function (r) { return r['코너'] === c; })[0]; }
+function stateOf(c) {
+  var r = checkOf(c); if (!r) return ['점검 전', 'sub'];
+  if (r['점검한 곳'] === '영업 안 함') return ['영업 안 함', 'sub'];
+  var n = r['X 항목'] ? r['X 항목'].split(',').length : 0; return n ? ['지적 ' + n, 'red'] : ['양호', 'green'];
+}
+function openRow(r, i, kind) {
+  return '<div class="card"><p><b>' + esc(r['코너']) + '</b> ' + (kind === 'f' ? '<span class="sub">' + esc(r['항목 번호']) + '번 · ' + sd(r['점검일']) + '</span>' : '<span class="sub">' + esc(r['유형']) + ' · ' + sd(r['접수 시각'].slice(0, 10)) + '</span>') + '</p>' +
+    '<p>' + esc(kind === 'f' ? r['지적 내용'] : r['내용']) + '</p>' + (r['조치 기한'] ? '<p class="' + (r['조치 기한'] < D.today ? 'red' : 'sub') + '">조치 기한 ' + sd(r['조치 기한']) + (r['조치 기한'] < D.today ? ' 지남' : '') + '</p>' : '') +
+    '<button data-open="' + i + '">조치 내용 적기</button></div>';
+}
+function checkHome() {
+  C = null;
+  var done = places().filter(checkOf).length, all = places().length, open = D.openFinds.concat(D.finds.filter(function (r) { return !r['완료일']; }));
+  var h = '<h1>' + esc(D.shop) + ' 위생점검</h1><p class="sub">' + sd(D.week) + '~' + sd(D.end) + ' · 일요일 22:00 마감</p>';
+  if (D.week < D.current) h += '<button class="row" id="cur"><span>이번 주 점검으로 이동</span><b>→</b></button>';
+  if (D.submitted && D.stale && !D.closed) h += '<div class="msg">제출한 뒤 바뀐 내용이 있어요. 확인하고 다시 제출해 주세요.</div>';
+  else if (D.submitted) h += '<div class="note">' + sd(D.submitted['제출 시각'].slice(0, 10)) + ' ' + esc(D.submitted['제출 시각'].slice(11, 16)) + '에 제출했어요.' + (D.closed ? '' : ' 마감 전에는 고칠 수 있어요.') + '</div>';
+  else if (D.closed) h += '<div class="msg">이 주의 입력은 마감됐어요. 고칠 내용은 본사에 알려 주세요.</div>';
+  h += '<h2>점검할 곳 <span class="sub">' + all + '곳 중 ' + done + '곳 완료</span></h2>';
+  h += places().map(function (c, i) { var s = stateOf(c); return '<button class="row" data-c="' + i + '"' + (D.closed ? ' disabled' : '') + '><span>' + esc(c) + '</span><b class="' + s[1] + '">' + s[0] + '</b></button>'; }).join('');
+  if (open.length) h += '<h2>아직 조치하지 않은 지적 ' + open.length + '건</h2>' + open.map(function (r, i) { return openRow(r, i, 'f'); }).join('');
+  if (!D.closed) {
+    h += '<h2>이번 주 클레임</h2><div class="card"><p>등록된 클레임 <b>' + D.claimCount + '건</b></p><label class="chk"><input type="checkbox" id="cok"> ' + (D.claimCount ? D.claimCount + '건이 맞아요' : '이번 주 클레임이 없었어요') + '</label>' +
+      (D.claimLink ? '<p><a href="' + esc(D.claimLink) + '" target="_top">빠진 클레임 등록하기</a></p>' : '') + '</div>';
+    h += '<button class="main" id="sub">' + (D.submitted ? '다시 제출하기' : '이번 주 점검 제출하기') + '</button>';
+  }
+  show(h);
+  $$('[data-c]').forEach(function (b) { b.onclick = function () { cornerForm(places()[b.dataset.c]); }; });
+  bindOpen(open, 'f');
+  if ($('#cur')) $('#cur').onclick = function () { BOOT.w = ''; start(); };
+  if ($('#sub')) $('#sub').onclick = function () {
+    var left = places().filter(function (c) { return !checkOf(c); });
+    if (left.length) return fail('아직 점검하지 않은 곳: ' + left.join(', '));
+    if (!$('#cok').checked) return fail('이번 주 클레임 수를 확인하고 체크해 주세요.');
+    call('apiSubmit', [BOOT.k, D.week, D.claimCount], function (r) { D = r; checkHome(); });
+  };
+}
+
+/* ---------- 코너 점검 ---------- */
+function draftKey(c) { return 'hy|' + D.shop + '|' + D.week + '|' + c; }
+var MEM = {}; // 화면을 오가는 동안에는 사진까지 기억하고, 창을 닫으면 글만 남는다
+function verOf(c) { var r = checkOf(c); return [r ? r['저장 시각'] : ''].concat(D.finds.filter(function (f) { return f['코너'] === c; }).map(function (f) { return f.id + f['저장 시각']; }).sort()).join('/'); }
+function draft(c, v) { var m = draftKey(c); if (v === undefined && MEM[m]) return MEM[m]; if (v !== undefined) MEM[m] = v; try { if (v === undefined) return JSON.parse(localStorage.getItem(draftKey(c)) || 'null'); if (v === null) localStorage.removeItem(draftKey(c)); else localStorage.setItem(draftKey(c), JSON.stringify(v, function (k, x) { return k === 'photo' ? undefined : x; })); } catch (e) { return null; } }
+function cornerForm(c) {
+  var r = checkOf(c), v = draft(c), ver = verOf(c), old = v && v.ver !== ver;
+  if (old && !r) { v.ver = ver; old = false; } // 저장이 중간에 끊긴 경우: 적던 내용으로 이어서 저장
+  if (old) { draft(c, null); v = null; }
+  C = v || { corner: c, ver: ver, date: r && r['점검일'] || (D.today <= D.end ? D.today : D.end), by: r ? r['점검한 곳'] : '지점', st: {}, x: {}, all: false };
+  if (!v) {
+    (r && r['해당 없음'] ? r['해당 없음'].split(',') : []).forEach(function (n) { C.st[n] = 'na'; });
+    D.finds.filter(function (f) { return f['코너'] === c; }).forEach(function (f) { C.st[f['항목 번호']] = 'x'; C.x[f['항목 번호']] = { text: f['지적 내용'], fix: f['조치 내용'], who: f['담당'], due: f['조치 기한'], done: f['완료일'], has: !!f['사진'] }; });
+  }
+  drawCorner(true);
+  if (old) $('#msg').textContent = '적던 내용이 있었지만 다른 기기에서 먼저 저장해, 저장된 내용을 불러왔어요.';
+}
+function shown() { return D.items.map(function (it, i) { return { no: i + 1, g: it[0], t: it[1], hot: it[2], how: it[3] }; }).filter(function (o) { return C.corner === '공용' ? D.commonItems.indexOf(o.no) >= 0 : D.commonOnly.indexOf(o.no) < 0; }); }
+function detail(o) {
+  var x = C.x[o.no];
+  return '<div class="det"><p class="sub"><b>조치 방법</b> ' + esc(o.how) + '</p>' +
+    '<label>지적 내용<textarea data-f="text" maxlength="500" placeholder="예: 소분 채소 2통에 라벨 없음">' + esc(x.text) + '</textarea></label>' +
+    '<label>조치 내용 <textarea data-f="fix" maxlength="500" placeholder="아직이면 비워 두기">' + esc(x.fix) + '</textarea></label>' +
+    '<label>담당<select data-f="who">' + opts(D.who, x.who) + '</select></label>' +
+    '<label>조치 기한<input type="date" data-f="due" value="' + esc(x.due) + '" min="' + D.week + '"></label>' +
+    '<label>완료일 (끝났을 때만)<input type="date" data-f="done" value="' + esc(x.done) + '" max="' + D.today + '"></label>' + fileBox(o.no, x.has || x.photo) + '</div>';
+}
+function drawItem(o) {
+  var s = C.st[o.no] || '';
+  return '<b>' + o.no + '.</b> ' + esc(o.t) + (o.hot ? '<span class="tag">즉시 조치</span>' : '') +
+    '<div class="seg"><button type="button" data-s="" aria-pressed="' + !s + '" class="' + (s ? '' : 'on') + '">양호</button><button type="button" data-s="x" aria-pressed="' + (s === 'x') + '" class="bad ' + (s === 'x' ? 'on' : '') + '">X</button><button type="button" data-s="na" aria-pressed="' + (s === 'na') + '" class="' + (s === 'na' ? 'on' : '') + '">해당 없음</button></div>' + (s === 'x' ? detail(o) : '');
+}
+function drawCorner(top) {
+  var off = C.by === '영업 안 함', g = '', y = window.scrollY;
+  var h = '<button class="back" id="bk">← 코너 목록</button><h1>' + esc(C.corner) + '</h1>' +
+    '<label>점검한 곳</label><div class="seg" id="by">' + D.by.map(function (b) { return '<button type="button" aria-pressed="' + (b === C.by) + '" class="' + (b === C.by ? 'on' : '') + '">' + b + '</button>'; }).join('') + '</div>';
+  if (!off) {
+    h += '<label>점검일<input type="date" id="dt" value="' + esc(C.date) + '" min="' + D.week + '" max="' + (D.today < D.end ? D.today : D.end) + '"></label><p class="sub">어긋나거나 확인할 자료가 없으면 X, 그 설비나 공정이 없으면 해당 없음</p>';
+    shown().forEach(function (o) { if (o.g !== g) { h += (g ? '</div>' : '') + '<h2>' + esc(o.g) + '</h2><div class="card">'; g = o.g; } h += '<div class="item" data-no="' + o.no + '">' + drawItem(o) + '</div>'; });
+    h += '</div><div class="card"><label class="chk" style="margin:0"><input type="checkbox" id="all"' + (C.all ? ' checked' : '') + '> 위 항목을 모두 직접 확인했어요</label></div>';
+  }
+  show(h + '<button class="main" id="sv">이 코너 저장하기</button>');
+  if (!top) window.scrollTo(0, y);
+  $('#bk').onclick = function () { checkHome(); };
+  $$('#by button').forEach(function (b) { b.onclick = function () { C.by = b.textContent; draft(C.corner, C); drawCorner(); }; });
+  if (!off) {
+    $('#dt').onchange = function () { C.date = this.value; draft(C.corner, C); };
+    $('#all').onchange = function () { C.all = this.checked; draft(C.corner, C); };
+    shown().forEach(bindItem);
+  }
+  $('#sv').onclick = saveCorner;
+}
+function bindItem(o) {
+  var el = $('[data-no="' + o.no + '"]');
+  $$('[data-s]', el).forEach(function (b) { b.onclick = function () {
+    C.st[o.no] = b.dataset.s;
+    if (b.dataset.s === 'x' && !C.x[o.no]) C.x[o.no] = { text: '', fix: '', who: '코너', due: o.hot ? C.date : '', done: '' };
+    el.innerHTML = drawItem(o); bindItem(o); draft(C.corner, C);
+    var t = $('[data-s="' + b.dataset.s + '"]', el); if (t) t.focus({ preventScroll: true });
+  }; });
+  $$('[data-f]', el).forEach(function (i) { i.oninput = i.onchange = function () { C.x[o.no][i.dataset.f] = i.value; draft(C.corner, C); }; });
+  var p = $('[data-photo]', el); if (p) p.onchange = function () { readPhoto(p, C.x[o.no]); draft(C.corner, C); };
+}
+function saveCorner() {
+  var off = C.by === '영업 안 함', list = off ? [] : shown(), xs = [], na = [];
+  if (!off && !C.date) return fail('점검일을 골라 주세요.');
+  for (var i = 0; i < list.length; i++) {
+    var o = list[i], s = C.st[o.no], x = C.x[o.no];
+    if (s === 'na') na.push(o.no);
+    if (s !== 'x') continue;
+    var miss = !x.text.trim() ? '지적 내용을 적어 주세요.' : x.text.trim().replace(/\s+/g, ' ').length < D.minText ? '지적 내용을 ' + D.minText + '글자 이상 적어 주세요.' : !x.due ? '조치 기한을 골라 주세요.' : x.done && !x.fix.trim() ? '조치 내용을 적어야 완료할 수 있어요.' : '';
+    if (miss) return fail(o.no + '번 ' + miss);
+    xs.push({ no: o.no, text: x.text, fix: x.fix, who: x.who, due: x.due, done: x.done, photo: x.photo || '' });
+  }
+  if (!off && !C.all) return fail('모든 항목을 확인한 뒤 체크해 주세요.');
+  var c = C.corner;
+  call('apiSaveCorner', [BOOT.k, D.week, { corner: c, ver: C.ver, date: off ? '' : C.date, by: C.by, xs: xs, na: na }], function (r) { draft(c, null); D = r; checkHome(); });
+}
+
+/* ---------- 조치 완료 ---------- */
+function bindOpen(list, kind) { $$('[data-open]').forEach(function (b) { b.onclick = function () { fixForm(list[b.dataset.open], kind); }; }); }
+function fixForm(r, kind) {
+  var f = kind === 'f';
+  show('<button class="back" id="bk">← 돌아가기</button><h1>조치 내용</h1><div class="card"><p><b>' + esc(r['코너']) + '</b></p><p>' + esc(f ? r['지적 내용'] : r['내용']) + '</p></div>' +
+    '<label>조치 내용<textarea id="fx" maxlength="500">' + esc(r['조치 내용']) + '</textarea></label>' +
+    (f ? '' : '<label>조치 기한<input type="date" id="du" value="' + esc(r['조치 기한']) + '"></label>') +
+    '<label>완료일 (끝났을 때만)<input type="date" id="dn" max="' + D.today + '"></label><button class="main" id="sv">저장하기</button>');
+  $('#bk').onclick = home;
+  $('#sv').onclick = function () {
+    var fx = $('#fx').value, dn = $('#dn').value;
+    if (dn && !fx.trim()) return fail('조치 내용을 적어야 완료할 수 있어요.');
+    if (f) call('apiFinishFind', [BOOT.k, D.week, r.id, { ver: r['저장 시각'], fix: fx, done: dn }], function (x) { D = x; home(); });
+    else call('apiUpdateClaim', [BOOT.k, r.id, { ver: r['저장 시각'], fix: fx, due: $('#du').value, done: dn }], function (x) { D = x.data; home(); });
+  };
+}
+
+/* ---------- 클레임 ---------- */
+var K;
+function newClaim() { var a = '0123456789abcdefghijklmnopqrstuvwxyz', s = ''; for (var i = 0; i < 24; i++) s += a[Math.floor(Math.random() * 36)]; return { cid: s, corner: '', type: '', text: '', photo: '' }; }
+function keepClaim(v) { try { if (v === undefined) return JSON.parse(localStorage.getItem('cl|' + D.shop) || 'null'); if (v) localStorage.setItem('cl|' + D.shop, JSON.stringify({ cid: v.cid, corner: v.corner, type: v.type, text: v.text, photo: '' })); else localStorage.removeItem('cl|' + D.shop); } catch (e) { return null; } }
+function claimHome(note) {
+  K = K || keepClaim() || newClaim();
+  var seg = function (id, a, v) { return '<div class="seg" id="' + id + '">' + a.map(function (x) { return '<button type="button" aria-pressed="' + (x === v) + '" class="' + (x === v ? 'on' : '') + '">' + esc(x) + '</button>'; }).join('') + '</div>'; };
+  show('<h1>' + esc(D.shop) + ' 클레임 등록</h1>' + (note || '') +
+    '<label>어느 코너인가요</label>' + seg('kc', places(), K.corner) + '<label>어떤 클레임인가요</label>' + seg('kt', D.types, K.type) + '<div id="tip"></div>' +
+    '<label>내용<textarea id="kx" maxlength="500" placeholder="예: 국물에서 비닐 조각 발견">' + esc(K.text) + '</textarea></label><p class="sub">고객 이름과 연락처, 직원 이름은 적지 마세요.</p>' + fileBox('k', K.photo) +
+    '<button class="main" id="sv">등록하고 본사에 알리기</button>' +
+    (D.openClaims.length ? '<h2>처리 중인 클레임 ' + D.openClaims.length + '건</h2>' + D.openClaims.map(function (r, i) { return openRow(r, i, 'c'); }).join('') : ''));
+  var pick = function (id, key) { $$('#' + id + ' button').forEach(function (b) { b.onclick = function () { K[key] = b.textContent; $$('#' + id + ' button').forEach(function (x) { x.className = x === b ? 'on' : ''; x.setAttribute('aria-pressed', x === b); }); tip(); keepClaim(K); }; }); };
+  pick('kc', 'corner'); pick('kt', 'type'); tip();
+  $('#kx').oninput = function () { K.text = this.value; keepClaim(K); };
+  $('[data-photo]').onchange = function () { readPhoto(this, K); };
+  bindOpen(D.openClaims, 'c');
+  $('#sv').onclick = function () {
+    var m = !K.corner ? '코너를 골라 주세요.' : !K.type ? '유형을 골라 주세요.' : !K.text.trim() ? '내용을 적어 주세요.' : '';
+    if (m) return fail(m);
+    call('apiAddClaim', [BOOT.k, K], function (r) { D = r.data; K = null; keepClaim(null);
+      var more = (r.photoFail ? ' 사진은 저장되지 않았으니 휴대폰에 보관해 주세요.' : '') + (r.differs ? ' 먼저 누른 내용으로 이미 등록돼 있어요. 바뀐 내용은 본사에 알려 주세요.' : '');
+      claimHome(r.sent ? '<div class="note" role="status">등록했고 본사에 알렸어요. 조치 내용은 아래에서 이어 적어 주세요.' + more + '</div>' : '<div class="msg" role="alert">등록은 됐지만 본사 알림이 가지 않았어요. 본사에 직접 연락해 주세요.' + more + '</div>'); });
+  };
+}
+function tip() {
+  var t = { '이물': '이물과 음식을 버리지 말고 보관하고 사진을 남겨 주세요.', '건강 이상': '판매를 멈추고 음식, 재료, 현장을 그대로 두세요. 본사와 보건소에 바로 연락해 주세요. 내용에 메뉴와 먹은 시각을 적어 주세요.', '위생·안전': '해당 음식의 판매를 멈추고 따로 보관해 주세요.' }[K.type];
+  $('#tip').innerHTML = t ? '<div class="note">' + t + '</div>' : '';
+}
+/* 다시 화면으로 돌아오면 주차와 마감 상태를 새로 읽는다. 입력 중이면 그대로 둔다 */
+document.addEventListener('visibilitychange', function () { if (!document.hidden && BOOT.p !== 'c' && D && !C && !busy && !$('#fx') && !($('#cok') && $('#cok').checked)) start(1); });
+start();
+</script>
+</body>
+</html>
